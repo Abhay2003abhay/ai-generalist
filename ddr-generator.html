@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DDR Report Generator — AI Inspection Analysis</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Georgia', serif; background: #f0ede8; min-height: 100vh; color: #1a1a2e; }
+  h1,h2,h3,h4 { font-weight: 600; }
+  p { line-height: 1.7; }
+
+  /* API KEY MODAL */
+  #key-modal {
+    position: fixed; inset: 0; background: rgba(15,14,25,0.85);
+    display: flex; align-items: center; justify-content: center; z-index: 999;
+    backdrop-filter: blur(4px);
+  }
+  #key-box {
+    background: #fff; border-radius: 16px; padding: 36px 40px;
+    max-width: 460px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  #key-box h2 { font-size: 20px; margin-bottom: 8px; color: #1a1a2e; }
+  #key-box p { font-size: 13px; color: #6b6b6b; margin-bottom: 20px; line-height: 1.6; }
+  #key-input {
+    width: 100%; padding: 11px 14px; border: 1.5px solid #ddd; border-radius: 8px;
+    font-size: 14px; font-family: monospace; margin-bottom: 14px; outline: none;
+    transition: border-color 0.2s;
+  }
+  #key-input:focus { border-color: #1a1a2e; }
+  #key-submit {
+    width: 100%; padding: 12px; background: #1a1a2e; color: #fff; border: none;
+    border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
+    font-family: Georgia, serif; transition: opacity 0.2s;
+  }
+  #key-submit:hover { opacity: 0.88; }
+  .key-note { font-size: 11px; color: #999; margin-top: 10px; text-align: center; }
+
+  /* LAYOUT */
+  #app { max-width: 880px; margin: 0 auto; padding: 0 20px 60px; }
+
+  /* TOPBAR */
+  #topbar {
+    background: #1a1a2e; border-radius: 0 0 18px 18px;
+    padding: 22px 32px 18px; color: #fff; margin-bottom: 28px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  #topbar-icon {
+    width: 46px; height: 46px; background: #e94560; border-radius: 11px;
+    display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;
+  }
+  #topbar h1 { font-size: 21px; color: #fff; }
+  #topbar p { font-size: 13px; opacity: 0.6; margin-top: 3px; }
+  #api-indicator {
+    margin-left: auto; font-size: 12px; background: rgba(255,255,255,0.1);
+    border-radius: 20px; padding: 5px 14px; cursor: pointer; flex-shrink: 0;
+    border: 1px solid rgba(255,255,255,0.15); transition: background 0.2s;
+  }
+  #api-indicator:hover { background: rgba(255,255,255,0.18); }
+
+  /* TABS */
+  #tabs { display: flex; gap: 8px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid rgba(0,0,0,0.1); }
+  .tab-btn {
+    padding: 9px 20px; border: none; border-radius: 8px; cursor: pointer;
+    font-size: 14px; font-family: Georgia, serif; transition: all 0.2s;
+  }
+  .tab-btn.active { background: #1a1a2e; color: #fff; font-weight: 600; }
+  .tab-btn.inactive { background: transparent; color: #6b6b6b; }
+  .tab-btn.inactive:hover { background: #e8e5e0; }
+
+  /* CARDS */
+  .card {
+    background: #fff; border-radius: 14px; border: 1px solid rgba(0,0,0,0.09);
+    padding: 26px; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 16px; color: #1a1a2e; margin-bottom: 6px; }
+  .card .subtitle { font-size: 13px; color: #6b6b6b; margin-bottom: 18px; }
+
+  /* DROP ZONES */
+  .drop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .drop-label { font-size: 13px; font-weight: 600; color: #1a1a2e; margin-bottom: 8px; }
+  .dropzone {
+    border: 2px dashed rgba(0,0,0,0.18); border-radius: 12px; padding: 28px 16px;
+    text-align: center; cursor: pointer; background: #f8f7f4; transition: all 0.2s;
+    user-select: none;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: #e94560; background: #fff5f6; }
+  .dropzone.filled { border-color: #0f6e56; background: #e6f5ee; }
+  .dropzone .dz-icon { font-size: 30px; margin-bottom: 8px; }
+  .dropzone .dz-name { font-size: 14px; font-weight: 600; color: #1a1a2e; }
+  .dropzone.filled .dz-name { color: #0f6e56; }
+  .dropzone .dz-hint { font-size: 12px; color: #999; margin-top: 3px; }
+
+  /* TEXTAREA */
+  textarea {
+    width: 100%; min-height: 80px; padding: 12px 14px;
+    border: 1.5px solid rgba(0,0,0,0.12); border-radius: 9px;
+    font-size: 13px; font-family: Georgia, serif; resize: vertical;
+    background: #f8f7f4; line-height: 1.6; outline: none; transition: border 0.2s;
+  }
+  textarea:focus { border-color: #1a1a2e; }
+
+  /* HOW IT WORKS */
+  .steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-top: 4px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; }
+  .step-num {
+    width: 28px; height: 28px; border-radius: 50%; background: #1a1a2e; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex-shrink: 0;
+  }
+  .step-title { font-size: 13px; font-weight: 600; color: #1a1a2e; }
+  .step-desc { font-size: 12px; color: #6b6b6b; line-height: 1.5; margin-top: 2px; }
+
+  /* ERROR */
+  .error-box {
+    background: #fcebeb; border: 1px solid #f09595; border-radius: 9px;
+    padding: 12px 16px; font-size: 13px; color: #a32d2d; margin-bottom: 16px;
+  }
+
+  /* GENERATE BUTTON */
+  #gen-btn {
+    width: 100%; padding: 15px; border-radius: 11px; border: none;
+    background: #1a1a2e; color: #fff; font-size: 15px; font-weight: 600;
+    cursor: pointer; font-family: Georgia, serif; display: flex;
+    align-items: center; justify-content: center; gap: 10px; transition: opacity 0.2s;
+  }
+  #gen-btn:hover:not(:disabled) { opacity: 0.88; }
+  #gen-btn:disabled { background: #ccc; cursor: not-allowed; }
+  .spinner {
+    width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin 0.75s linear infinite; display: inline-block; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* REPORT TOOLBAR */
+  #report-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+  #report-toolbar .ok { font-size: 14px; color: #0f6e56; }
+  .toolbar-btns { display: flex; gap: 10px; }
+  .btn-outline {
+    padding: 8px 16px; border: 1px solid rgba(0,0,0,0.15); border-radius: 8px;
+    background: transparent; cursor: pointer; font-size: 13px; color: #6b6b6b;
+    font-family: Georgia, serif; transition: background 0.2s;
+  }
+  .btn-outline:hover { background: #e8e5e0; }
+  .btn-primary {
+    padding: 8px 18px; border: none; border-radius: 8px;
+    background: #1a1a2e; color: #fff; cursor: pointer; font-size: 13px;
+    font-weight: 600; font-family: Georgia, serif; transition: opacity 0.2s;
+  }
+  .btn-primary:hover { opacity: 0.88; }
+
+  /* REPORT */
+  #report-header {
+    background: #1a1a2e; color: #fff; border-radius: 14px;
+    padding: 28px 30px 22px; margin-bottom: 22px;
+  }
+  #report-header .rh-eyebrow {
+    font-size: 11px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.55; margin-bottom: 8px;
+  }
+  #report-header h1 { font-size: 21px; color: #fff; line-height: 1.35; }
+  #report-header .rh-meta { display: flex; gap: 28px; margin-top: 16px; flex-wrap: wrap; }
+  #report-header .rh-meta-item .k { font-size: 10px; opacity: 0.55; text-transform: uppercase; letter-spacing: 1px; }
+  #report-header .rh-meta-item .v { font-size: 14px; opacity: 0.88; margin-top: 2px; }
+  #report-header .rh-summary {
+    background: rgba(255,255,255,0.08); border-radius: 9px; padding: 13px 16px;
+    margin-top: 18px; border-left: 3px solid #e94560; font-size: 14px; line-height: 1.65; opacity: 0.9;
+  }
+
+  .report-section { background: #fff; border-radius: 14px; border: 1px solid rgba(0,0,0,0.09); margin-bottom: 20px; overflow: hidden; }
+  .section-head { padding: 14px 22px; display: flex; align-items: center; gap: 10px; color: #fff; }
+  .section-head .sh-icon { font-size: 17px; }
+  .section-head .sh-title { font-size: 15px; font-weight: 600; letter-spacing: 0.2px; }
+  .section-body { padding: 22px; }
+
+  /* BADGES */
+  .badge { display: inline-block; border-radius: 6px; padding: 2px 11px; font-size: 12px; font-weight: 600; border: 1px solid; }
+  .badge-critical  { background:#fcebeb; color:#a32d2d; border-color:#f09595; }
+  .badge-high      { background:#faeeda; color:#854f0b; border-color:#ef9f27; }
+  .badge-medium    { background:#e6f1fb; color:#185fa5; border-color:#85b7eb; }
+  .badge-low       { background:#eaf3de; color:#3b6d11; border-color:#97c459; }
+  .badge-immediate { background:#fcebeb; color:#a32d2d; border-color:#f09595; }
+  .badge-short     { background:#faeeda; color:#854f0b; border-color:#ef9f27; }
+  .badge-long      { background:#eaf3de; color:#3b6d11; border-color:#97c459; }
+
+  /* CRITICAL ISSUES */
+  .critical-item { background:#fcebeb; border-left:3px solid #a32d2d; border-radius:0 7px 7px 0; padding:9px 14px; font-size:13px; color:#333; margin-bottom:8px; }
+
+  /* AREA CARD */
+  .area-card { background:#f8f7f4; border-radius:11px; padding:18px; margin-bottom:16px; }
+  .area-card:last-child { margin-bottom:0; }
+  .area-title { font-size:15px; font-weight:600; color:#1a1a2e; margin-bottom:14px; }
+  .area-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .area-obs-label { font-size:11px; color:#999; text-transform:uppercase; letter-spacing:1px; margin-bottom:9px; }
+  .obs-item { display:flex; gap:8px; margin-bottom:7px; font-size:13px; color:#333; align-items:flex-start; }
+  .obs-dot { color:#0f6e56; flex-shrink:0; margin-top:2px; }
+  .thermal-box { background:#faeeda; border-left:3px solid #ef9f27; border-radius:0 7px 7px 0; padding:10px 13px; font-size:12px; margin-top:12px; }
+  .thermal-box strong { color:#854f0b; }
+  .img-placeholder { background:#e8e8e2; border:1.5px dashed #bbb; border-radius:9px; height:120px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:14px; }
+  .img-placeholder .img-icon { font-size:24px; margin-bottom:7px; }
+  .img-placeholder .img-note { font-size:11px; color:#888; line-height:1.5; }
+
+  /* ROOT CAUSE */
+  .rc-item { background:#f8f7f4; border-radius:9px; padding:15px 17px; margin-bottom:12px; display:flex; gap:16px; align-items:flex-start; }
+  .rc-item:last-child { margin-bottom:0; }
+  .rc-conf { flex-shrink:0; text-align:center; }
+  .rc-conf .conf-label { font-size:10px; color:#999; margin-top:4px; }
+  .rc-issue { font-size:14px; font-weight:600; color:#1a1a2e; margin-bottom:4px; }
+  .rc-cause { font-size:13px; color:#555; line-height:1.55; }
+
+  /* SEVERITY */
+  .sev-overall { background:#f8f7f4; border-radius:9px; padding:15px 17px; margin-bottom:16px; display:flex; gap:18px; align-items:center; }
+  .sev-overall-label { font-size:12px; color:#999; margin-bottom:5px; }
+  .sev-divider { border-left:1px solid #ddd; padding-left:18px; flex:1; font-size:13px; color:#444; line-height:1.55; }
+  .sev-item { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8f7f4; border-radius:9px; margin-bottom:8px; gap:14px; }
+  .sev-item:last-child { margin-bottom:0; }
+  .sev-item-text { flex:1; }
+  .sev-item-issue { font-size:13px; font-weight:600; color:#1a1a2e; }
+  .sev-item-reason { font-size:12px; color:#6b6b6b; margin-top:2px; }
+
+  /* ACTIONS */
+  .action-item { background:#f8f7f4; border-radius:9px; padding:15px 17px; margin-bottom:10px; display:flex; gap:14px; align-items:flex-start; }
+  .action-item:last-child { margin-bottom:0; }
+  .action-num { width:28px; height:28px; border-radius:50%; background:#1a1a2e; color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0; }
+  .action-meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:7px; }
+  .action-meta-tag { font-size:12px; color:#6b6b6b; }
+  .action-text { font-size:13px; color:#333; line-height:1.55; }
+
+  /* MISSING INFO */
+  .missing-item { background:#f1efe8; border-left:3px solid #888; border-radius:0 7px 7px 0; padding:9px 14px; font-size:13px; color:#555; margin-bottom:8px; }
+  .missing-item:last-child { margin-bottom:0; }
+
+  /* PRINT */
+  @media print {
+    body { background:#fff; }
+    #topbar, #tabs, #report-toolbar, #key-modal { display:none !important; }
+    #upload-panel { display:none !important; }
+    .report-section, #report-header { box-shadow:none; border:1px solid #ddd; }
+    #report-panel { display:block !important; }
+    .area-grid { grid-template-columns: 1fr 1fr; }
+  }
+
+  @media (max-width: 600px) {
+    .drop-grid { grid-template-columns:1fr; }
+    .steps { grid-template-columns:1fr; }
+    .area-grid { grid-template-columns:1fr; }
+    #topbar { flex-wrap:wrap; }
+    #api-indicator { margin-left:0; }
+    #report-header .rh-meta { gap:16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- API KEY MODAL -->
+<div id="key-modal">
+  <div id="key-box">
+    <h2>Enter your Anthropic API Key</h2>
+    <p>Your key is stored only in this browser session and is never sent anywhere except directly to the Anthropic API. Get a key at <strong>console.anthropic.com</strong>.</p>
+    <input id="key-input" type="password" placeholder="sk-ant-api03-..." autocomplete="off" />
+    <button id="key-submit">Continue →</button>
+    <p class="key-note">Your key stays in memory — it is cleared when you close the tab.</p>
+  </div>
+</div>
+
+<div id="app">
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div id="topbar-icon">📋</div>
+    <div>
+      <h1>DDR Report Generator</h1>
+      <p>Detailed Diagnostic Report — AI-Powered Inspection Analysis</p>
+    </div>
+    <div id="api-indicator" title="Click to change API key">🔑 API Key Set</div>
+  </div>
+
+  <!-- TABS -->
+  <div id="tabs">
+    <button class="tab-btn active" data-tab="upload">📂 Upload Documents</button>
+    <button class="tab-btn inactive" data-tab="report" id="report-tab" style="display:none">📄 Generated Report</button>
+  </div>
+
+  <!-- UPLOAD PANEL -->
+  <div id="upload-panel">
+    <!-- File Upload -->
+    <div class="card">
+      <h2>Upload Inspection Documents</h2>
+      <p class="subtitle">Upload your site inspection report and/or thermal report. Supports PDF and image files.</p>
+      <div class="drop-grid">
+        <div>
+          <div class="drop-label">Inspection Report</div>
+          <div class="dropzone" id="dz-inspection">
+            <input type="file" accept=".pdf,image/*" id="fi-inspection" style="display:none" />
+            <div class="dz-icon">🔍</div>
+            <div class="dz-name" id="dz-inspection-name">Upload Inspection Report</div>
+            <div class="dz-hint">Click or drag & drop · PDF or image</div>
+          </div>
+        </div>
+        <div>
+          <div class="drop-label">Thermal Report</div>
+          <div class="dropzone" id="dz-thermal">
+            <input type="file" accept=".pdf,image/*" id="fi-thermal" style="display:none" />
+            <div class="dz-icon">🌡️</div>
+            <div class="dz-name" id="dz-thermal-name">Upload Thermal Report</div>
+            <div class="dz-hint">Click or drag & drop · PDF or image</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Additional Context -->
+    <div class="card">
+      <h2>Additional Context <span style="font-size:13px;font-weight:400;color:#999">(Optional)</span></h2>
+      <p class="subtitle">Property type, client name, specific concerns, report purpose, etc.</p>
+      <textarea id="extra-notes" placeholder="e.g. Residential property, 3 floors. Client concerned about basement dampness and roof insulation. Report required for insurance claim purposes."></textarea>
+    </div>
+
+    <!-- How it works -->
+    <div class="card" style="background:#f8f7f4;">
+      <h2 style="margin-bottom:16px;">How It Works</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div><div class="step-title">Upload</div><div class="step-desc">Upload your inspection & thermal report PDFs or images</div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div><div class="step-title">Analyze</div><div class="step-desc">Claude AI extracts, merges, and validates all observations and thermal data</div></div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div><div class="step-title">Report</div><div class="step-desc">Structured 7-section DDR with severity ratings, root causes & action plan</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="error-box" class="error-box" style="display:none;"></div>
+
+    <button id="gen-btn" disabled>Generate DDR Report</button>
+  </div>
+
+  <!-- REPORT PANEL -->
+  <div id="report-panel" style="display:none;">
+    <div id="report-toolbar">
+      <div class="ok">✓ Report generated successfully</div>
+      <div class="toolbar-btns">
+        <button class="btn-outline" id="new-report-btn">← New Report</button>
+        <button class="btn-primary" onclick="window.print()">🖨 Print / Save PDF</button>
+      </div>
+    </div>
+    <div id="report-content"></div>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let API_KEY = "";
+let inspectionFile = null, thermalFile = null;
+let generatedReport = null;
+
+const SYSTEM_PROMPT = `You are an expert building diagnostics engineer specializing in Detailed Diagnostic Reports (DDR).
+You will receive raw inspection and/or thermal report documents. Generate a professional, client-friendly DDR in structured JSON.
+
+STRICT RULES:
+- Do NOT invent facts not present in the documents
+- If information conflicts, explicitly mention the conflict in section 7
+- If information is missing, write "Not Available"
+- Use simple, client-friendly language without unnecessary technical jargon
+
+Return ONLY a valid JSON object — no markdown fences, no backticks, no preamble. Use this exact structure:
+{
+  "reportTitle": "Detailed Diagnostic Report - [Property or Site Name extracted from docs]",
+  "reportDate": "[extracted date or today's date]",
+  "propertyAddress": "[address or Not Available]",
+  "preparedBy": "[inspector/firm name or Not Available]",
+  "executiveSummary": "[2-3 sentence overview of findings and overall condition]",
+  "sections": {
+    "propertySummary": {
+      "content": "[comprehensive overview of all major issues found]",
+      "issueCount": [total number of distinct issues as integer],
+      "criticalIssues": ["list of the most critical issues as short strings"]
+    },
+    "areaObservations": [
+      {
+        "area": "[area/room/zone name]",
+        "observations": ["observation 1", "observation 2"],
+        "thermalFindings": "[thermal data for this area or Not Available]",
+        "imageNote": "[describe what image belongs here, e.g. Thermal image showing heat anomaly at north wall, or Image Not Available]"
+      }
+    ],
+    "rootCauses": [
+      { "issue": "[issue name]", "probableCause": "[explanation]", "confidence": "High|Medium|Low" }
+    ],
+    "severityAssessment": {
+      "overallSeverity": "Critical|High|Medium|Low",
+      "reasoning": "[explanation of overall rating]",
+      "items": [
+        { "issue": "[issue]", "severity": "Critical|High|Medium|Low", "reasoning": "[why this severity]" }
+      ]
+    },
+    "recommendedActions": [
+      {
+        "priority": "Immediate|Short-term|Long-term",
+        "action": "[what to do]",
+        "area": "[where]",
+        "estimatedUrgency": "[e.g. Within 24 hours / Within 1 month / Within 6 months]"
+      }
+    ],
+    "additionalNotes": "[any extra relevant context or Not Available]",
+    "missingInformation": ["[gap or conflict description 1]", "[gap 2]"]
+  }
+}`;
+
+// ── API Key Setup ─────────────────────────────────────────────────────────────
+document.getElementById("key-submit").addEventListener("click", () => {
+  const val = document.getElementById("key-input").value.trim();
+  if (!val.startsWith("sk-")) { alert("Please enter a valid Anthropic API key (starts with sk-)."); return; }
+  API_KEY = val;
+  document.getElementById("key-modal").style.display = "none";
+});
+document.getElementById("key-input").addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("key-submit").click(); });
+document.getElementById("api-indicator").addEventListener("click", () => {
+  document.getElementById("key-modal").style.display = "flex";
+  document.getElementById("key-input").value = "";
+});
+
+// ── File Drop Zones ────────────────────────────────────────────────────────────
+function setupDropzone(dzId, fileInputId, nameId, onFile) {
+  const dz = document.getElementById(dzId);
+  const fi = document.getElementById(fileInputId);
+  const nm = document.getElementById(nameId);
+
+  function handleFile(f) {
+    if (!f) return;
+    onFile(f);
+    nm.textContent = f.name;
+    dz.classList.add("filled");
+    dz.querySelector(".dz-hint").textContent = (f.size / 1024).toFixed(1) + " KB · " + f.type;
+    updateGenBtn();
+  }
+
+  dz.addEventListener("click", () => fi.click());
+  fi.addEventListener("change", e => handleFile(e.target.files[0]));
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("drag");
+    handleFile(e.dataTransfer.files[0]);
+  });
+}
+
+setupDropzone("dz-inspection", "fi-inspection", "dz-inspection-name", f => { inspectionFile = f; });
+setupDropzone("dz-thermal", "fi-thermal", "dz-thermal-name", f => { thermalFile = f; });
+
+function updateGenBtn() {
+  document.getElementById("gen-btn").disabled = (!inspectionFile && !thermalFile);
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.className = "tab-btn " + (b.dataset.tab === tab ? "active" : "inactive");
+  });
+  document.getElementById("upload-panel").style.display = tab === "upload" ? "block" : "none";
+  document.getElementById("report-panel").style.display = tab === "report" ? "block" : "none";
+}
+document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+document.getElementById("new-report-btn").addEventListener("click", () => switchTab("upload"));
+
+// ── File → Base64 ─────────────────────────────────────────────────────────────
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+// ── Generate ──────────────────────────────────────────────────────────────────
+const genBtn = document.getElementById("gen-btn");
+genBtn.addEventListener("click", async () => {
+  if (!inspectionFile && !thermalFile) return;
+  if (!API_KEY) { document.getElementById("key-modal").style.display = "flex"; return; }
+
+  const errBox = document.getElementById("error-box");
+  errBox.style.display = "none";
+
+  genBtn.disabled = true;
+  genBtn.innerHTML = '<span class="spinner"></span> Preparing documents...';
+
+  try {
+    const contentBlocks = [];
+
+    for (const [file, label] of [[inspectionFile, "INSPECTION REPORT"], [thermalFile, "THERMAL REPORT"]]) {
+      if (!file) continue;
+      genBtn.innerHTML = `<span class="spinner"></span> Reading ${label.toLowerCase()}...`;
+      const b64 = await fileToBase64(file);
+      if (file.type === "application/pdf") {
+        contentBlocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64 } });
+      } else if (file.type.startsWith("image/")) {
+        contentBlocks.push({ type: "image", source: { type: "base64", media_type: file.type, data: b64 } });
+      }
+      contentBlocks.push({ type: "text", text: `[${label} — file: ${file.name}]` });
+    }
+
+    const notes = document.getElementById("extra-notes").value.trim();
+    contentBlocks.push({
+      type: "text",
+      text: `Generate a complete DDR from the provided documents above. ${notes ? "Additional context: " + notes : ""} Extract all observations, merge information logically, deduplicate points, flag conflicts, and handle missing data. Return ONLY the JSON object.`
+    });
+
+    genBtn.innerHTML = '<span class="spinner"></span> AI is analyzing documents...';
+
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": API_KEY,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 4000,
+        system: SYSTEM_PROMPT,
+        messages: [{ role: "user", content: contentBlocks }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `API error ${response.status}`);
+    }
+
+    genBtn.innerHTML = '<span class="spinner"></span> Rendering report...';
+    const data = await response.json();
+    const raw = data.content.map(b => b.text || "").join("");
+    const clean = raw.replace(/```json|```/g, "").trim();
+
+    let parsed;
+    try { parsed = JSON.parse(clean); }
+    catch {
+      const m = clean.match(/\{[\s\S]*\}/);
+      if (m) parsed = JSON.parse(m[0]);
+      else throw new Error("Could not parse AI response as JSON. Please try again.");
+    }
+
+    generatedReport = parsed;
+    renderReport(parsed);
+    document.getElementById("report-tab").style.display = "inline-flex";
+    switchTab("report");
+
+  } catch (err) {
+    errBox.textContent = "⚠ " + (err.message || "Something went wrong. Please try again.");
+    errBox.style.display = "block";
+  } finally {
+    genBtn.disabled = false;
+    genBtn.textContent = "Generate DDR Report";
+    updateGenBtn();
+  }
+});
+
+// ── Badge Helper ──────────────────────────────────────────────────────────────
+function badge(level) {
+  const map = {
+    Critical: "critical", High: "high", Medium: "medium", Low: "low",
+    Immediate: "immediate", "Short-term": "short", "Long-term": "long"
+  };
+  const cls = map[level] || "medium";
+  return `<span class="badge badge-${cls}">${level}</span>`;
+}
+
+// ── Render Report ─────────────────────────────────────────────────────────────
+function renderReport(r) {
+  const s = r.sections;
+  let html = "";
+
+  // Header
+  html += `
+  <div id="report-header">
+    <div class="rh-eyebrow">Detailed Diagnostic Report</div>
+    <h1>${esc(r.reportTitle)}</h1>
+    <div class="rh-meta">
+      <div class="rh-meta-item"><div class="k">Date</div><div class="v">${esc(r.reportDate)}</div></div>
+      <div class="rh-meta-item"><div class="k">Property</div><div class="v">${esc(r.propertyAddress || "Not Available")}</div></div>
+      <div class="rh-meta-item"><div class="k">Prepared By</div><div class="v">${esc(r.preparedBy || "Not Available")}</div></div>
+    </div>
+    <div class="rh-summary">${esc(r.executiveSummary)}</div>
+  </div>`;
+
+  // 1. Property Summary
+  html += section("1. Property Issue Summary", "🏗️", "#1a1a2e", () => {
+    let h = `<p style="font-size:14px;color:#333;margin-bottom:16px;">${esc(s.propertySummary.content)}</p>`;
+    if (s.propertySummary.criticalIssues?.length) {
+      h += `<div style="font-size:13px;font-weight:600;color:#a32d2d;margin-bottom:10px;">Critical Issues Identified (${s.propertySummary.issueCount} total)</div>`;
+      s.propertySummary.criticalIssues.forEach(i => { h += `<div class="critical-item">${esc(i)}</div>`; });
+    }
+    return h;
+  });
+
+  // 2. Area Observations
+  html += section("2. Area-wise Observations", "📍", "#0f6e56", () => {
+    return (s.areaObservations || []).map(area => `
+      <div class="area-card">
+        <div class="area-title">${esc(area.area)}</div>
+        <div class="area-grid">
+          <div>
+            <div class="area-obs-label">Observations</div>
+            ${(area.observations||[]).map(o=>`<div class="obs-item"><span class="obs-dot">◆</span><span>${esc(o)}</span></div>`).join("")}
+            ${area.thermalFindings && area.thermalFindings!=="Not Available"
+              ? `<div class="thermal-box"><strong>Thermal Findings:</strong> ${esc(area.thermalFindings)}</div>`
+              : ""}
+          </div>
+          <div>
+            <div class="area-obs-label">Associated Image</div>
+            <div class="img-placeholder">
+              <div class="img-icon">🖼️</div>
+              <div class="img-note">${esc(area.imageNote || "Image Not Available")}</div>
+            </div>
+          </div>
+        </div>
+      </div>`).join("");
+  });
+
+  // 3. Root Causes
+  html += section("3. Probable Root Cause", "🔍", "#533ab7", () => {
+    return (s.rootCauses||[]).map(rc => `
+      <div class="rc-item">
+        <div class="rc-conf">
+          ${badge(rc.confidence === "High" ? "Low" : rc.confidence === "Low" ? "High" : "Medium")}
+          <div class="conf-label">confidence</div>
+        </div>
+        <div>
+          <div class="rc-issue">${esc(rc.issue)}</div>
+          <div class="rc-cause">${esc(rc.probableCause)}</div>
+        </div>
+      </div>`).join("");
+  });
+
+  // 4. Severity Assessment
+  html += section("4. Severity Assessment", "⚠️", "#854f0b", () => {
+    const sa = s.severityAssessment || {};
+    let h = `
+      <div class="sev-overall">
+        <div>
+          <div class="sev-overall-label">Overall Severity</div>
+          ${badge(sa.overallSeverity)}
+        </div>
+        <div class="sev-divider">${esc(sa.reasoning)}</div>
+      </div>`;
+    (sa.items||[]).forEach(it => {
+      h += `<div class="sev-item">
+        <div class="sev-item-text">
+          <div class="sev-item-issue">${esc(it.issue)}</div>
+          <div class="sev-item-reason">${esc(it.reasoning)}</div>
+        </div>
+        ${badge(it.severity)}
+      </div>`;
+    });
+    return h;
+  });
+
+  // 5. Recommended Actions
+  html += section("5. Recommended Actions", "✅", "#0c447c", () => {
+    return (s.recommendedActions||[]).map((a, i) => `
+      <div class="action-item">
+        <div class="action-num">${i+1}</div>
+        <div>
+          <div class="action-meta">
+            ${badge(a.priority)}
+            <span class="action-meta-tag">📍 ${esc(a.area)}</span>
+            <span class="action-meta-tag">⏱ ${esc(a.estimatedUrgency)}</span>
+          </div>
+          <div class="action-text">${esc(a.action)}</div>
+        </div>
+      </div>`).join("");
+  });
+
+  // 6. Additional Notes
+  if (s.additionalNotes && s.additionalNotes !== "Not Available") {
+    html += section("6. Additional Notes", "📝", "#533ab7", () =>
+      `<p style="font-size:14px;color:#444;line-height:1.7;">${esc(s.additionalNotes)}</p>`
+    );
+  }
+
+  // 7. Missing Info
+  html += section("7. Missing or Unclear Information", "❓", "#5f5e5a", () => {
+    if (!s.missingInformation?.length) return `<p style="color:#999;font-size:14px;">All required information was present in the documents.</p>`;
+    return s.missingInformation.map(m => `<div class="missing-item">${esc(m)}</div>`).join("");
+  });
+
+  document.getElementById("report-content").innerHTML = html;
+}
+
+function section(title, icon, color, bodyFn) {
+  return `<div class="report-section">
+    <div class="section-head" style="background:${color};">
+      <span class="sh-icon">${icon}</span>
+      <span class="sh-title">${title}</span>
+    </div>
+    <div class="section-body">${bodyFn()}</div>
+  </div>`;
+}
+
+function esc(str) {
+  if (!str && str !== 0) return "";
+  return String(str)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+}
+</script>
+</body>
+</html>
